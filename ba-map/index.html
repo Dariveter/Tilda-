@@ -11,6 +11,7 @@
 <title>Мой Буэнос-Айрес</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23b49cf0'/%3E%3Cpath d='M18 40c6-14 14-20 28-22' stroke='%23fff' stroke-width='8' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -26,9 +27,8 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 Onest,system-ui,sans-se
 #map{position:fixed;inset:0;background:var(--bg)}
 #map,#map.leaflet-container{touch-action:none!important}
 .leaflet-container{font:inherit;background:var(--bg)}
-.leaflet-paint-pane{mix-blend-mode:multiply;opacity:.9}
-@media(prefers-color-scheme:dark){.leaflet-paint-pane{mix-blend-mode:screen;opacity:.6}}
-.leaflet-labels-pane{pointer-events:none}
+.leaflet-paint-pane{mix-blend-mode:multiply;opacity:.85}
+@media(prefers-color-scheme:dark){.leaflet-paint-pane{mix-blend-mode:screen;opacity:.55}}
 .brush .leaflet-container{cursor:none}
 .pan .leaflet-container,.spacepan .leaflet-container{cursor:grab}
 button,input{font:inherit;color:inherit}
@@ -127,7 +127,7 @@ h1{font-size:15px;font-weight:600;margin:0 0 6px;color:var(--muted)}
   <button class="lt" id="lt" aria-expanded="false" aria-controls="list">По баррио
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></button>
   <ol id="list" hidden></ol>
-  <p class="attr">Проценты считаются по столице (CABA). Карта: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>, <a href="https://carto.com/attributions" target="_blank" rel="noopener">© CARTO</a></p>
+  <p class="attr">Проценты считаются по столице (CABA). Карта: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>, данные <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></p>
 </section>
 
 <div class="search">
@@ -176,6 +176,8 @@ h1{font-size:15px;font-weight:600;margin:0 0 6px;color:var(--muted)}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/dist/leaflet-maplibre-gl.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -202,12 +204,10 @@ function prepStroke(st) {
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const map = L.map('map', {zoomControl: false, attributionControl: false, zoomSnap: .25, zoomDelta: .5, wheelPxPerZoomLevel: 90, minZoom: 9, maxZoom: 19, doubleClickZoom: false, boxZoom: false});
 map.createPane('paint').style.zIndex = 350;
-map.createPane('labels').style.zIndex = 450;
 map.createPane('me').style.zIndex = 600;
-const tileUrl = kind => `https://{s}.basemaps.cartocdn.com/${dark.matches ? 'dark' : 'light'}_${kind}/{z}/{x}/{y}{r}.png`;
-const base = L.tileLayer(tileUrl('nolabels'), {subdomains: 'abcd', maxZoom: 19, detectRetina: false, crossOrigin: true}).addTo(map);
-const lbl = L.tileLayer(tileUrl('only_labels'), {subdomains: 'abcd', maxZoom: 19, pane: 'labels', crossOrigin: true}).addTo(map);
-dark.addEventListener('change', () => { base.setUrl(tileUrl('nolabels')); lbl.setUrl(tileUrl('only_labels')); });
+const styleUrl = () => 'https://tiles.openfreemap.org/styles/' + (dark.matches ? 'dark' : 'positron');
+const gl = L.maplibreGL({style: styleUrl()}).addTo(map);
+dark.addEventListener('change', () => { const m = gl.getMaplibreMap && gl.getMaplibreMap(); if (m) m.setStyle(styleUrl()); });
 
 let v = null; try { v = JSON.parse(localStorage.getItem(LSV) || 'null'); } catch (e) {}
 if (v && v.c) map.setView(v.c, v.z); else map.fitBounds(CABA, {padding: [20, 20]});
