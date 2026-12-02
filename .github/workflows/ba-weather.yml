@@ -1,0 +1,26 @@
+name: Погода Буэнос-Айреса — обновление данных
+
+on:
+  schedule:
+    - cron: "17 11 * * *"   # каждый день в 08:17 по Буэнос-Айресу
+  workflow_dispatch:          # кнопка «Run workflow» для ручного запуска
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Скачать свежие дни
+        run: python ba-weather/update.py
+      - name: Сохранить, если что-то изменилось
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add ba-weather/weather.json ba-weather/weather_meta.json
+          git diff --cached --quiet || (git commit -m "ba-weather: данные за $(date -u +%F)" && git push)
