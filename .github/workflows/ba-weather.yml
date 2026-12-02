@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "17 11 * * *"   # каждый день в 08:17 по Буэнос-Айресу
   workflow_dispatch:          # кнопка «Run workflow» для ручного запуска
+    inputs:
+      mode:
+        description: "update — дописать свежие дни; check — отчёт по станции; rebuild — пересобрать всё из станции"
+        type: choice
+        options: [update, check, rebuild]
+        default: update
 
 permissions:
   contents: write
@@ -17,7 +23,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Скачать свежие дни
-        run: python ba-weather/update.py
+        run: |
+          case "${{ inputs.mode || 'update' }}" in
+            check)   python ba-weather/rebuild.py ;;
+            rebuild) python ba-weather/rebuild.py --apply ;;
+            *)       python ba-weather/update.py ;;
+          esac
       - name: Сохранить, если что-то изменилось
         run: |
           git config user.name  "github-actions[bot]"
