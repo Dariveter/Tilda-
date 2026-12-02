@@ -44,9 +44,11 @@ def main(apply):
                 continue
             station[d.isoformat()] = (num(row.get("tmax")), num(row.get("tmin")), num(row.get("prcp")))
             for c in src_cols:
-                if c.startswith(("tmax", "tmin", "prcp")):
-                    sources[(c, row[c])] += 1
-    print("источники значений:", dict(sources) or "колонок источника нет")
+                if c.startswith(("tmax", "prcp")):
+                    sources[(row["year"], c.split("_")[0], row[c] or "—")] += 1
+    print("источники по годам (год, поле, источник: дней):")
+    for k in sorted(sources):
+        print("  ", *k, sources[k])
 
     # покрытие по месяцам
     print("\nпокрытие станции (дней с макс+мин / дней в месяце; осадки):")
