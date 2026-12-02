@@ -310,6 +310,8 @@ function renderRing(){
 }
 
 function setDir(k){if(S.dir===k)return;S.dir=k;S.sel=null;render();}
+// встраивание (например, в Тильду): сообщаем родительской странице свою высоту
+if(window.parent!==window){const sendH=()=>parent.postMessage({baWeatherHeight:Math.ceil(document.body.scrollHeight)},'*');new ResizeObserver(sendH).observe(document.body);addEventListener('load',sendH);}
 function setMetric(k){S.metric=k;render();}
 function setPeriod(k){S.period=k;render();}
 </script>
