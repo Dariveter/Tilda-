@@ -112,7 +112,7 @@ function wind(sx,sy,ph){ // координаты экрана в единица�
   if(vor.s>.05){const dx=sx-vor.x,dy=sy-vor.y,q=(dx*dx+dy*dy)/(vor.r*vor.r),k=vor.dir*vor.s*Math.exp(.5-.5*q)/vor.r;u+=-dy*k;v+=dx*k}
   const sp=Math.hypot(u,v);
   Wd[0]=u;Wd[1]=v;Wd[2]=sp*(.55*Math.sin(time*2.7+ph+sx*.9)+.35*Math.sin(time*5.3+ph*2+sy));return sp}
-mouse.over=0;mouse.puff=0;mouse.held=0;mouse.touch=false;
+mouse.over=0;mouse.puff=0;mouse.sp=0;mouse.held=0;mouse.touch=false;
 const vor={x:0,y:0,r:1,s:0,dir:1}; // вихрь
 
 /* ===== Физика ===== */
@@ -136,9 +136,14 @@ function stepStems(dt){
       x+=F[0]*dl;y+=F[1]*dl;z+=F[2]*dl;put(j+1)}
     s.fresh=false}}
 let nextFall=5;
+// насколько охотно срывается лист: от порыва и от прикосновения курсора прямо к листу
+function tearRate(l,sp){
+  let k=sp>2.6?Math.min(.9,.05*(sp-2.6))*(1+2*mouse.blow)+(sp>4.6?.15:0):0;
+  if(mouse.in&&mouse.sp>1.2){const h=l.len*.5,p=CAMD/(CAMD-l.p[2]),dx=(l.p[0]+l.out[0]*h)*p-mouse.x,dy=(l.p[1]+l.out[1]*h)*p-mouse.y;if(dx*dx+dy*dy<.16)k+=Math.min(2.2,.45*mouse.sp)}
+  return k}
 function detach(l,kick){l.grow=0;const o=l.out,f=mkLoose(l,[l.p[0],l.p[1],l.p[2]],[Wd[0]*kick,Wd[1]*kick,.5],[o[0],o[1],o[2],o[4]*o[2]-o[5]*o[1],o[5]*o[0]-o[3]*o[2],o[3]*o[1]-o[4]*o[0],o[3],o[4],o[5]],rnd()*.35);loose.push(f)}
 function stepLeaves(dt){
-  tear=Math.max(0,tear-dt);nextFall-=dt;let drop=-1;if(nextFall<0){nextFall=rr(5,9);drop=rnd()*leaves.length|0}
+  tear=Math.max(0,tear-dt);nextFall-=dt;let drop=-1;if(nextFall<0){nextFall=rr(5,9);do drop=rnd()*leaves.length|0;while(leaves[drop].far)}
   for(let i=0;i<leaves.length;i++){const l=leaves[i],s=l.st,t=l.at*s.n,j=Math.min(s.n-1,t|0),u=t-j,k=j*3,P=s.P;
     const x=P[k]*(1-u)+P[k+3]*u,y=P[k+1]*(1-u)+P[k+4]*u,z=P[k+2]*(1-u)+P[k+5]*u;
     F.set(s.F[u>.5?j+1:j]);rot(F,F[0],F[1],F[2],l.az);rot(F,F[6],F[7],F[8],l.ang);droop(F,.16);
@@ -155,7 +160,7 @@ function stepLeaves(dt){
     const h=cx*F[0]+cy*F[1]+cz*F[2];cx-=h*F[0];cy-=h*F[1];cz-=h*F[2];const q=1/Math.hypot(cx,cy,cz);
     const o=l.out;o[0]=F[0];o[1]=F[1];o[2]=F[2];o[3]=cx*q;o[4]=cy*q;o[5]=cz*q;l.p[0]=x;l.p[1]=y;l.p[2]=z;l.bend=l.f*.5;
     if(l.grow<1)l.grow=Math.min(1,l.grow+dt/14);
-    else if(CFG.leafFall&&!l.far&&loose.length<70&&(i===drop||(!tear&&sp0>(vor.s>3?3.4:4.6)&&Math.random()<dt*(.25+.9*mouse.blow)))){tear=mouse.blow>.4||vor.s>3?.09:.3;detach(l,.5)}
+    else if(CFG.leafFall&&!l.far&&loose.length<70&&(i===drop||(!tear&&Math.random()<dt*tearRate(l,sp0)))){tear=mouse.blow>.4||vor.s>3?.09:.28;detach(l,.5)}
   }
   for(const f of loose){const p=f.p,F=f.F;scr(p[0],p[1],p[2],0,so);const sp=wind(so[0],so[1],f.ph);
     let wx=Wd[0]*.85,wy=Wd[1]*.85,hold=0;
@@ -426,6 +431,7 @@ function gustFromMouse(dt){
   mouse.over+=((mouse.in?1:0)-mouse.over)*Math.min(1,dt*3);mouse.blow+=(want-mouse.blow)*Math.min(1,dt*(want?7:3));mouse.puff*=Math.exp(-dt*4.5);
   if(mouse.blow>.8&&mouse.held>.6)tipDone(1);
   const dx=mouse.x-mouse.px,dy=mouse.y-mouse.py,d=Math.hypot(dx,dy),pw=1+(CFG.press-1)*mouse.blow,cap=10+6*mouse.blow;
+  mouse.sp+=((mouse.seen?d/dt:0)-mouse.sp)*Math.min(1,dt*14);
   if(d>1e-4&&mouse.seen){const e=Math.min(1,d*2.5);dirL[0]+=(dx/d-dirL[0])*e;dirL[1]+=(dy/d-dirL[1])*e;
     let vx=dx/dt*.42*CFG.wind*pw,vy=dy/dt*.42*CFG.wind*pw;const s=Math.hypot(vx,vy),m=cap*Math.tanh(s/cap)/(s||1);vx*=m;vy*=m;
     const n=Math.min(24,Math.ceil(d/.45)),rad=1.4+.6*mouse.blow;for(let i=1;i<=n;i++)splat(mouse.px+dx*i/n,mouse.py+dy*i/n,vx,vy,rad,Math.min(.8,.4+.05*s))}
