@@ -8,7 +8,8 @@
 <style>
 :root{color-scheme:light}
 html,body{margin:0;height:100%;background:#eee6d2;overflow:hidden}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:default;-webkit-user-select:none;user-select:none}
+#c{opacity:0;transition:opacity .5s ease;position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:default;-webkit-user-select:none;user-select:none}
+#c.on{opacity:1}
 #hint{position:fixed;right:clamp(24px,6vw,96px);bottom:calc(20vh + env(safe-area-inset-bottom,0px));margin:0;max-width:min(80vw,22em);text-align:right;
  font:italic 400 clamp(19px,1.7vw,27px)/1.35 Georgia,"Times New Roman",serif;color:#3f4a39;pointer-events:none;transition:opacity .9s ease;text-wrap:balance}
 #hint.off{opacity:0}
@@ -358,7 +359,7 @@ function targets(){
   R.df=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,R.df);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,R.dt,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);R.pw=w;R.ph=h;screenTargets()}
 function screenTargets(){ // сглаженный кадр в расширенном диапазоне, затем свечение и тонировка
   if(!R)return;if(R.s){gl.deleteFramebuffer(R.s.f);gl.deleteRenderbuffer(R.s.c);gl.deleteRenderbuffer(R.s.d);gl.deleteTexture(R.r.t);gl.deleteFramebuffer(R.r.f)}
-  const w=cv.width,h=cv.height,n=Math.min(4,gl.getParameter(gl.MAX_SAMPLES)),f=gl.createFramebuffer(),c=gl.createRenderbuffer(),d=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+  const w=cv.width,h=cv.height,n=msaa?Math.min(4,gl.getParameter(gl.MAX_SAMPLES)):0,f=gl.createFramebuffer(),c=gl.createRenderbuffer(),d=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
   gl.bindRenderbuffer(gl.RENDERBUFFER,c);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.RGB10_A2,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,c);
   gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);R.s={f,c,d};
   R.r=target(w,h,1);if(R.e){for(const k of['e','g']){gl.deleteTexture(R[k].t);gl.deleteFramebuffer(R[k].f)}}R.e=target(Math.max(1,w>>2),Math.max(1,h>>2));R.g=target(R.e.w,R.e.h)}
@@ -457,11 +458,25 @@ function gustFromMouse(dt){
 let last=0,slow=0,frames=0;
 function advance(dt){time+=dt;gustFromMouse(dt);fluid(dt);const n=dt>.012?2:1;for(let i=0;i<n;i++)stepStems(dt/n);stepLeaves(dt);moveMotes(dt);
   const k=Math.min(1,dt*1.6),p=CFG.parallax*(calm?0:1);cam[0]+=((mouse.in&&!coarse?mouse.x/halfW*p:0)+.12*Math.sin(time*.21)-cam[0])*k;cam[1]+=((mouse.in&&!coarse?mouse.y/halfH*p*.6:0)-cam[1])*k}
-function loop(ts){const raw=(ts-last)/1000||.016;last=ts;const dt=clamp(raw,.004,1/30);
+/* Надёжный запуск: ждём, пока у окна появится размер, следим за сбоями и чёрным кадром.
+   Если картинку не удаётся вернуть, страница перезапускается сама, не больше трёх раз. */
+let okFrames=0,black=0,fails=0,reviving=false,msaa=true;
+function revive(ms){if(reviving)return;reviving=true;cv.classList.remove('on');setTimeout(()=>{const n=+(/^sito-(\d)$/.exec(window.name)||[0,0])[1];
+  if(n<3){window.name='sito-'+(n+1);location.reload()}else{hint.textContent='Сцена не запустилась. Обновите страницу';hint.classList.remove('off')}},ms)}
+function isBlack(){const q=new Uint8Array(4);let s=0;for(const[x,y]of[[.5,.5],[.8,.6],[.3,.4],[.6,.2]]){gl.readPixels(cv.width*x|0,cv.height*y|0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,q);s+=q[0]+q[1]+q[2]}return s<24}
+function check(){ // сразу после отрисовки
+  okFrames++;if(okFrames<4||okFrames===30||okFrames%240===0||black){if(isBlack()){if(++black===4){msaa=false;screenTargets()}else if(black>12)revive(200)}else{black=0;fails=0;cv.classList.add('on')}}
+  if(okFrames===900)window.name=''}
+function loop(ts){requestAnimationFrame(loop);if(reviving||!innerWidth||!innerHeight||gl.isContextLost()){last=ts;return}
+  try{if(!R||lastKey!==innerWidth+'x'+innerHeight)resize();tick(ts);check()}catch(e){console.error(e);if(++fails>5)revive(500)}}
+function tick(ts){const raw=(ts-last)/1000||.016;last=ts;const dt=clamp(raw,.004,1/30);
   if(raw<2){frames++;slow+=raw;if(slow>1.5){if(slow/frames>.024&&quality>.45){quality=Math.max(.45,quality*(slow/frames>.05?.65:.82));resize()}frames=slow=0}}
-  advance(dt);if(!gl.isContextLost())draw();requestAnimationFrame(loop)}
-if(gl){init();resize();cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>{R=null;init();lastKey='';resize()});
-  if(!window.__manual)requestAnimationFrame(loop)}
+  advance(dt);draw()}
+if(!gl){if(!window.name.startsWith('sito-3'))revive(1200)}
+else{let ready=true;try{init();resize()}catch(e){console.error(e);ready=false;revive(800)}
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();cv.classList.remove('on');setTimeout(()=>{if(gl.isContextLost())revive(0)},2500)});
+  cv.addEventListener('webglcontextrestored',()=>{try{R=null;okFrames=black=0;init();lastKey='';resize()}catch(e){console.error(e);revive(500)}});
+  if(window.__manual)cv.classList.add('on');else if(ready)requestAnimationFrame(loop)}
 </script>
 </body>
 </html>

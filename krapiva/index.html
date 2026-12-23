@@ -8,7 +8,8 @@
 <style>
 :root{color-scheme:light}
 html,body{margin:0;height:100%;background:#d9d3b8;overflow:hidden}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:none;-webkit-user-select:none;user-select:none}
+#c{opacity:0;transition:opacity .5s ease;position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:none;-webkit-user-select:none;user-select:none}
+#c.on{opacity:1}
 #hint,#n{font-family:Georgia,"Times New Roman",serif;pointer-events:none;margin:0;position:fixed;left:0;right:0;text-align:center}
 #hint{top:calc(clamp(18px,4.2vh,44px) + env(safe-area-inset-top,0px));font-style:italic;font-size:clamp(20px,2vw,32px);line-height:1.3;color:#2c3a20;transition:opacity .6s ease;padding:0 20px;text-wrap:balance}
 #hint.off{opacity:0}
@@ -97,7 +98,7 @@ function plant(){
   // ветки над забором: видны только их тени
   const far=(x,y,z,ang,len,o)=>branch(Object.assign({x:x+KX*z,y:y+KY*z,z,ang,len,curve:rr(-.2,.2),droop:.28,tw:7,tl:2.2,ll:.95,asp:.42,step:.42,r:.06,sub:1},o));
   far(halfW*.9,halfH*.98,6,PI+.22,5.4,{far:1});far(-halfW*.55,halfH*1.05,8,PI*1.5-.5,3.6,{far:2});
-  if(!stick)makeStick();olives=[]}
+  if(!stick)makeStick();olives=[];if(!mouse.seen){ST.x=halfW*.34;ST.y=-halfH*.05;ST.vx=ST.vy=0}P0=null}
 let olives=[];
 const flat=F=>{const a=[F[0],0,F[2]],l=Math.hypot(a[0],a[2])||1,y=F[7]<0?-1:1;a[0]/=l;a[2]/=l;return Float32Array.from([a[0],0,a[2],y*a[2],0,-y*a[0],0,y,0])};
 const mkLoose=(l,p,v,F,k)=>({p,v,F:Float32Array.from(F),l:{len:l.len*k,wid:l.wid*k,curl:l.curl*.6,fold:l.fold,side:l.side,ao:1,far:0,hue:l.hue,kind:l.kind},dry:0,w:[rr(-3,3),rr(-3,3),rr(-5,5)],ph:rnd()*9,orb:rnd(),size:1,rest:0,on:false});
@@ -391,7 +392,7 @@ function targets(){
   R.df=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,R.df);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,R.dt,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);R.pw=w;R.ph=h;screenTargets()}
 function screenTargets(){ // сглаженный кадр в расширенном диапазоне, затем свечение и тонировка
   if(!R)return;if(R.s){gl.deleteFramebuffer(R.s.f);gl.deleteRenderbuffer(R.s.c);gl.deleteRenderbuffer(R.s.d);gl.deleteTexture(R.r.t);gl.deleteFramebuffer(R.r.f)}
-  const w=cv.width,h=cv.height,n=Math.min(4,gl.getParameter(gl.MAX_SAMPLES)),f=gl.createFramebuffer(),c=gl.createRenderbuffer(),d=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+  const w=cv.width,h=cv.height,n=msaa?Math.min(4,gl.getParameter(gl.MAX_SAMPLES)):0,f=gl.createFramebuffer(),c=gl.createRenderbuffer(),d=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
   gl.bindRenderbuffer(gl.RENDERBUFFER,c);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.RGB10_A2,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,c);
   gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);R.s={f,c,d};
   R.r=target(w,h,1);if(R.e){for(const k of['e','g']){gl.deleteTexture(R[k].t);gl.deleteFramebuffer(R[k].f)}}R.e=target(Math.max(1,w>>2),Math.max(1,h>>2));R.g=target(R.e.w,R.e.h)}
@@ -502,11 +503,25 @@ cv.addEventListener('pointerleave',()=>{if(!mouse.down)mouse.seen=false});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 let last=0,slow=0,frames=0;
 function advance(dt){time+=dt;stickStep(dt);garden(dt);fluid(dt);const n=dt>.012?2:1;for(let i=0;i<n;i++)stepStems(dt/n);stepLeaves(dt);moveMotes(dt);sayStep(dt);cam[0]=.10*Math.sin(time*.21)}
-function loop(ts){const raw=(ts-last)/1000||.016;last=ts;const dt=clamp(raw,.004,1/30);
+/* Надёжный запуск: ждём, пока у окна появится размер, следим за сбоями и чёрным кадром.
+   Если картинку не удаётся вернуть, страница перезапускается сама, не больше трёх раз. */
+let okFrames=0,black=0,fails=0,reviving=false,msaa=true;
+function revive(ms){if(reviving)return;reviving=true;cv.classList.remove('on');setTimeout(()=>{const n=+(/^sito-(\d)$/.exec(window.name)||[0,0])[1];
+  if(n<3){window.name='sito-'+(n+1);location.reload()}else{hint.textContent='Сцена не запустилась. Обновите страницу';hint.classList.remove('off')}},ms)}
+function isBlack(){const q=new Uint8Array(4);let s=0;for(const[x,y]of[[.5,.5],[.8,.6],[.3,.4],[.6,.2]]){gl.readPixels(cv.width*x|0,cv.height*y|0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,q);s+=q[0]+q[1]+q[2]}return s<24}
+function check(){ // сразу после отрисовки
+  okFrames++;if(okFrames<4||okFrames===30||okFrames%240===0||black){if(isBlack()){if(++black===4){msaa=false;screenTargets()}else if(black>12)revive(200)}else{black=0;fails=0;cv.classList.add('on')}}
+  if(okFrames===900)window.name=''}
+function loop(ts){requestAnimationFrame(loop);if(reviving||!innerWidth||!innerHeight||gl.isContextLost()){last=ts;return}
+  try{if(!R||lastKey!==innerWidth+'x'+innerHeight)resize();tick(ts);check()}catch(e){console.error(e);if(++fails>5)revive(500)}}
+function tick(ts){const raw=(ts-last)/1000||.016;last=ts;const dt=clamp(raw,.004,1/30);
   if(raw<2){frames++;slow+=raw;if(slow>1.5){if(slow/frames>.024&&quality>.45){quality=Math.max(.45,quality*(slow/frames>.05?.65:.82));resize()}frames=slow=0}}
-  advance(dt);if(!gl.isContextLost())draw();requestAnimationFrame(loop)}
-if(gl){init();resize();cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>{R=null;init();lastKey='';resize()});
-  if(!window.__manual)requestAnimationFrame(loop)}
+  advance(dt);draw()}
+if(!gl){if(!window.name.startsWith('sito-3'))revive(1200)}
+else{let ready=true;try{init();resize()}catch(e){console.error(e);ready=false;revive(800)}
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();cv.classList.remove('on');setTimeout(()=>{if(gl.isContextLost())revive(0)},2500)});
+  cv.addEventListener('webglcontextrestored',()=>{try{R=null;okFrames=black=0;init();lastKey='';resize()}catch(e){console.error(e);revive(500)}});
+  if(window.__manual)cv.classList.add('on');else if(ready)requestAnimationFrame(loop)}
 </script>
 </body>
 </html>
